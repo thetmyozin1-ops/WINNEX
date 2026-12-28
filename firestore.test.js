@@ -23,6 +23,7 @@ const {
 const PROJECT_ID = "gen-lang-client-0952063672";
 const DATABASE_ID = "ai-studio-android-winnex-887e5561-e7ce-4e76-8c0b-434bc3c61ed0";
 const OWNER_EMAIL = "thetmyozin1@gmail.com";
+const SECOND_ADMIN_EMAIL = "osai2552@gmail.com";
 
 let testEnv;
 
@@ -128,7 +129,7 @@ describe("Winnex Firestore zero-trust security rules", () => {
     await assertFails(getDocs(collection(anonDb, "auditLogs")));
   });
 
-  it("blocks email spoofing when email_verified is false", async () => {
+  it("blocks email spoofing when email_verified is false for both owner emails", async () => {
     const spooferCtx = testEnv.authenticatedContext("spoofer", {
       email: OWNER_EMAIL,
       email_verified: false,
@@ -146,9 +147,16 @@ describe("Winnex Firestore zero-trust security rules", () => {
       }),
     );
     await assertFails(setDoc(doc(spooferDb, "matches", "m1"), validMatch()));
+
+    const spoofer2Db = testEnv
+      .authenticatedContext("spoofer2", { email: SECOND_ADMIN_EMAIL, email_verified: false })
+      .firestore();
+    await assertFails(
+      setDoc(doc(spoofer2Db, "users", "spoofer2"), validUser({ email: SECOND_ADMIN_EMAIL, role: "admin" })),
+    );
   });
 
-  it("allows bootstrapped verified owner email to register as admin and create matches", async () => {
+  it("allows both bootstrapped verified owner emails to register as admin and create matches", async () => {
     const ownerDb = testEnv
       .authenticatedContext("ownerUid", { email: OWNER_EMAIL, email_verified: true })
       .firestore();
@@ -169,6 +177,26 @@ describe("Winnex Firestore zero-trust security rules", () => {
       }),
     );
     await assertSucceeds(setDoc(doc(ownerDb, "matches", "m1"), validMatch()));
+
+    const secondAdminDb = testEnv
+      .authenticatedContext("osaiUid", { email: SECOND_ADMIN_EMAIL, email_verified: true })
+      .firestore();
+    await assertSucceeds(
+      setDoc(doc(secondAdminDb, "users", "osaiUid"), validUser({
+        displayName: "Co-Owner Admin",
+        email: SECOND_ADMIN_EMAIL,
+        role: "admin",
+        pointBalance: 0,
+      })),
+    );
+    await assertSucceeds(
+      setDoc(doc(secondAdminDb, "admins", "osaiUid"), {
+        email: SECOND_ADMIN_EMAIL,
+        grantedBy: "osaiUid",
+        createdAt: serverTimestamp(),
+      }),
+    );
+    await assertSucceeds(setDoc(doc(secondAdminDb, "matches", "m2"), validMatch()));
   });
 
   it("prevents players from self-escalating role or initial point balance or adding ghost/id fields", async () => {

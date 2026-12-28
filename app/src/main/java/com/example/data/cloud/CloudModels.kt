@@ -13,7 +13,10 @@ import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 
-const val BOOTSTRAPPED_ADMIN_EMAIL = "thetmyozin1@gmail.com"
+val BOOTSTRAPPED_ADMIN_EMAILS = setOf(
+    "thetmyozin1@gmail.com",
+    "osai2552@gmail.com",
+)
 
 sealed interface CloudUiState<out T> {
     data object Loading : CloudUiState<Nothing>

@@ -14,7 +14,7 @@ service cloud.firestore {
 
     function isBootstrappedAdmin() {
       return isSignedIn() &&
-        request.auth.token.email == 'thetmyozin1@gmail.com' &&
+        request.auth.token.email in ['thetmyozin1@gmail.com', 'osai2552@gmail.com'] &&
         request.auth.token.email_verified == true;
     }
 

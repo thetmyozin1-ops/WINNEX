@@ -113,7 +113,7 @@ class FirestoreWinnexRepository(
 
     /**
      * Ensures the signed-in Google user has a Firestore profile document.
-     * Bootstrapped owner email (`thetmyozin1@gmail.com`, verified) is automatically granted admin.
+     * Bootstrapped owner emails (verified) are automatically granted admin.
      * All other new accounts start strictly as `player` with `0` virtual points until Admin grants points.
      */
     suspend fun ensureProfileForCurrentUser(firebaseUser: FirebaseUser): Result<Unit> =
@@ -124,7 +124,7 @@ class FirestoreWinnexRepository(
             val fallbackName = safeEmail.substringBefore("@").ifBlank { "Member" }
             val displayName = firebaseUser.displayName.orEmpty().trim().ifBlank { fallbackName }.take(80)
             val isBootstrappedOwner =
-                email == BOOTSTRAPPED_ADMIN_EMAIL.lowercase() && firebaseUser.isEmailVerified
+                email in BOOTSTRAPPED_ADMIN_EMAILS && firebaseUser.isEmailVerified
 
             val userRef = usersCol.document(uid)
             val existing = userRef.get().await()
@@ -449,9 +449,9 @@ class FirestoreWinnexRepository(
             db.runTransaction { tx ->
                 val userSnap = tx.get(userRef)
                 if (!userSnap.exists()) throw IllegalStateException("Member not found.")
-                val targetEmail = userSnap.getString("email").orEmpty()
-                if (targetEmail.equals(BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true) && newRole != "admin") {
-                    throw IllegalStateException("Owner account must remain admin.")
+                val targetEmail = userSnap.getString("email").orEmpty().lowercase()
+                if (targetEmail in BOOTSTRAPPED_ADMIN_EMAILS && newRole != "admin") {
+                    throw IllegalStateException("Owner admin accounts must remain admin.")
                 }
                 tx.update(
                     userRef,

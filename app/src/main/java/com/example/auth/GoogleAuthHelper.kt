@@ -13,7 +13,6 @@ import androidx.credentials.exceptions.ClearCredentialException
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -50,11 +49,17 @@ internal fun FirebaseAuth.authStateFlow(): Flow<com.google.firebase.auth.Firebas
         awaitClose { removeAuthStateListener(listener) }
     }
 
+private fun resolveWebClientId(context: Context): String {
+    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+    if (resId == 0) return ""
+    return runCatching { context.getString(resId) }.getOrDefault("")
+}
+
 suspend fun attemptSilentGoogleSignIn(context: Context): Boolean {
     val auth = Firebase.auth
     if (auth.currentUser != null) return true
     val activity = context.findActivity() ?: return false
-    val serverClientId = context.getString(R.string.default_web_client_id)
+    val serverClientId = resolveWebClientId(context)
     if (serverClientId.isBlank()) return false
 
     return try {
@@ -89,9 +94,11 @@ suspend fun attemptSilentGoogleSignIn(context: Context): Boolean {
 suspend fun performInteractiveGoogleSignIn(context: Context): Result<Unit> {
     val activity = context.findActivity()
         ?: return Result.failure(IllegalStateException("Activity context required for Google Sign-In."))
-    val serverClientId = context.getString(R.string.default_web_client_id)
+    val serverClientId = resolveWebClientId(context)
     if (serverClientId.isBlank()) {
-        return Result.failure(IllegalStateException("Google Sign-In client ID is missing from configuration."))
+        return Result.failure(
+            IllegalStateException("Google Sign-In is not configured. Add app/google-services.json with a Web OAuth client (client_type 3) and rebuild."),
+        )
     }
 
     return try {
