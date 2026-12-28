@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">Winnex</string>
+    <string name="brand_prefix">WIN</string>
+    <string name="brand_suffix">NEX</string>
+    <string name="brand_tagline">Closed-Loop Football Predictor</string>
+    <string name="virtual_points_disclaimer">Virtual prediction points only • Zero cash value • Free-to-play club simulator</string>
+    <string name="login_subtitle">Private club access. Accounts are provisioned by an administrator.</string>
+    <string name="login_username_label">Username</string>
+    <string name="login_password_label">Password</string>
+    <string name="login_submit">Sign In</string>
+    <string name="login_demo_player">Demo Player</string>
+    <string name="login_demo_admin">Demo Admin</string>
+    <string name="nav_matches">Matches</string>
+    <string name="nav_history">History</string>
+    <string name="nav_admin">Admin</string>
+    <string name="market_body">Body</string>
+    <string name="market_ou">O/U (ဂိုးပေါင်း)</string>
+    <string name="action_void_match">ပွဲဖျက်မည် (Void)</string>
+    <string name="action_settle_match">Settle 90\' Score</string>
+    <string name="action_resettle_match">Re-settle</string>
+    <string name="action_logout">Sign out</string>
+    <string name="action_theme">Switch theme</string>
+    <string name="points_info_title">Virtual Points &amp; Club Rules</string>
+</resources>

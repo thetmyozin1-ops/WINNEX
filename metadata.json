@@ -1,0 +1,6 @@
+{
+  "name": "Winnex",
+  "description": "Free-to-play closed-loop Myanmar football prediction simulator with quarter-line body and over/under markets, mix slips, deterministic settlement, and admin console using virtual points only.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
