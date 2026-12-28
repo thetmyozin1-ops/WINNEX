@@ -20,8 +20,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Refresh
@@ -31,6 +35,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -39,11 +44,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -55,12 +62,14 @@ import com.example.R
 import com.example.data.MatchEntity
 import com.example.domain.MarginGuardResult
 import com.example.domain.Settlement
+import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.OutcomeBadge
 import com.example.ui.components.formatKickoffLocal
 import com.example.ui.components.formatOdds
 import com.example.ui.components.formatPoints
 import com.example.ui.theme.MonoNumericStyle
 import com.example.ui.theme.WinnexThemeTokens
+import java.util.Calendar
 import java.util.UUID
 
 @Composable
@@ -68,6 +77,7 @@ fun AdminMatchesTab(
     matches: List<MatchEntity>,
     nowMs: Long,
     onCreateMatch: (MatchEntity) -> Unit,
+    onDeleteMatch: (matchId: String) -> Unit,
     onUpdateOdds: (
         matchId: String,
         bodyLine: Double,
@@ -89,6 +99,7 @@ fun AdminMatchesTab(
     var settlingMatch by remember { mutableStateOf<MatchEntity?>(null) }
     var resettlingMatch by remember { mutableStateOf<MatchEntity?>(null) }
     var voidingMatch by remember { mutableStateOf<MatchEntity?>(null) }
+    var deletingMatch by remember { mutableStateOf<MatchEntity?>(null) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -124,14 +135,24 @@ fun AdminMatchesTab(
             }
         }
 
-        items(matches, key = { it.id }, contentType = { "admin_match_card" }) { match ->
-            AdminMatchCard(
-                match = match,
-                onEditOdds = { editingMatch = match },
-                onSettle = { settlingMatch = match },
-                onResettle = { resettlingMatch = match },
-                onVoid = { voidingMatch = match },
-            )
+        if (matches.isEmpty()) {
+            item(contentType = "empty_state") {
+                EmptyStateCard(
+                    title = "No fixtures published yet",
+                    message = "Tap New Match above to publish your first real fixture with Body lines and Over/Under odds.",
+                )
+            }
+        } else {
+            items(matches, key = { it.id }, contentType = { "admin_match_card" }) { match ->
+                AdminMatchCard(
+                    match = match,
+                    onEditOdds = { editingMatch = match },
+                    onSettle = { settlingMatch = match },
+                    onResettle = { resettlingMatch = match },
+                    onVoid = { voidingMatch = match },
+                    onDelete = { deletingMatch = match },
+                )
+            }
         }
     }
 
@@ -191,6 +212,33 @@ fun AdminMatchesTab(
             },
         )
     }
+
+    deletingMatch?.let { match ->
+        AlertDialog(
+            onDismissRequest = { deletingMatch = null },
+            title = { Text("Delete Match") },
+            text = {
+                Text(
+                    text = "Remove ${match.homeTeam} vs ${match.awayTeam}? Deletion is only allowed if no player slips are locked on this match.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = tokens.loss),
+                    onClick = {
+                        onDeleteMatch(match.id)
+                        deletingMatch = null
+                    },
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingMatch = null }) { Text("Cancel") }
+            },
+        )
+    }
 }
 
 @Composable
@@ -200,6 +248,7 @@ private fun AdminMatchCard(
     onSettle: () -> Unit,
     onResettle: () -> Unit,
     onVoid: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val tokens = WinnexThemeTokens.colors
     val bodyGuard = remember(match.homeOdds, match.awayOdds) {
@@ -243,6 +292,19 @@ private fun AdminMatchCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 OutcomeBadge(status = match.status)
+                if (match.status == "scheduled") {
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.testTag("admin_delete_${match.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Delete match",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
             }
 
             Row(
@@ -424,10 +486,16 @@ private fun CreateMatchDialog(
     onDismiss: () -> Unit,
     onSave: (MatchEntity) -> Unit,
 ) {
+    val context = LocalContext.current
+    val initialKickoff = remember(nowMs) {
+        val threeHours = nowMs + 3L * 60L * 60L * 1000L
+        val fifteenMin = 15L * 60L * 1000L
+        ((threeHours + fifteenMin - 1) / fifteenMin) * fifteenMin
+    }
     var league by remember { mutableStateOf("Premier League") }
     var homeTeam by remember { mutableStateOf("") }
     var awayTeam by remember { mutableStateOf("") }
-    var hoursAhead by remember { mutableStateOf("5") }
+    var kickoffAtMs by remember { mutableLongStateOf(initialKickoff) }
     var bodyLine by remember { mutableStateOf("-0.75") }
     var mmLabel by remember { mutableStateOf("1-80") }
     var homeOdds by remember { mutableStateOf("1.92") }
@@ -444,8 +512,40 @@ private fun CreateMatchDialog(
     val bodyGuard = Settlement.computeMarginGuard(hOdds, aOdds, "Body")
     val ouGuard = Settlement.computeMarginGuard(oOdds, uOdds, "O/U")
     val mmValid = Settlement.isValidMyanmarOddsLabel(mmLabel)
+    val kickoffInFuture = kickoffAtMs > System.currentTimeMillis()
     val canSave = homeTeam.isNotBlank() && awayTeam.isNotBlank() &&
-        !bodyGuard.isNegativeMargin && !ouGuard.isNegativeMargin && mmValid
+        !bodyGuard.isNegativeMargin && !ouGuard.isNegativeMargin && mmValid && kickoffInFuture
+
+    val pickKickoffDateTime = {
+        val cal = Calendar.getInstance().apply { timeInMillis = kickoffAtMs }
+        DatePickerDialog(
+            context,
+            { _, year, month, day ->
+                val timeCal = Calendar.getInstance().apply {
+                    timeInMillis = kickoffAtMs
+                    set(Calendar.YEAR, year)
+                    set(Calendar.MONTH, month)
+                    set(Calendar.DAY_OF_MONTH, day)
+                }
+                TimePickerDialog(
+                    context,
+                    { _, hour, minute ->
+                        timeCal.set(Calendar.HOUR_OF_DAY, hour)
+                        timeCal.set(Calendar.MINUTE, minute)
+                        timeCal.set(Calendar.SECOND, 0)
+                        timeCal.set(Calendar.MILLISECOND, 0)
+                        kickoffAtMs = timeCal.timeInMillis
+                    },
+                    timeCal.get(Calendar.HOUR_OF_DAY),
+                    timeCal.get(Calendar.MINUTE),
+                    true,
+                ).show()
+            },
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH),
+            cal.get(Calendar.DAY_OF_MONTH),
+        ).show()
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -460,24 +560,33 @@ private fun CreateMatchDialog(
                     OutlinedTextField(value = homeTeam, onValueChange = { homeTeam = it }, label = { Text("Home") }, singleLine = true, modifier = Modifier.weight(1f))
                     OutlinedTextField(value = awayTeam, onValueChange = { awayTeam = it }, label = { Text("Away") }, singleLine = true, modifier = Modifier.weight(1f))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = hoursAhead,
-                        onValueChange = { hoursAhead = it },
-                        label = { Text("Kickoff +hrs") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = baseCap,
-                        onValueChange = { baseCap = it.filter { c -> c.isDigit() } },
-                        label = { Text("Base Cap") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
+                OutlinedButton(
+                    onClick = pickKickoffDateTime,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("pick_kickoff_button"),
+                ) {
+                    Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Kickoff: ${formatKickoffLocal(kickoffAtMs)}", maxLines = 1)
+                }
+                if (!kickoffInFuture) {
+                    Text(
+                        text = "Kickoff time must be in the future.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WinnexThemeTokens.colors.loss,
                     )
                 }
+                OutlinedTextField(
+                    value = baseCap,
+                    onValueChange = { baseCap = it.filter { c -> c.isDigit() } },
+                    label = { Text("Base Max Cap (pts)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = bodyLine, onValueChange = { bodyLine = it }, label = { Text("Body (-2..+1)") }, singleLine = true, modifier = Modifier.weight(1f))
                     OutlinedTextField(value = mmLabel, onValueChange = { mmLabel = it }, label = { Text("MM Tag (2-80)") }, singleLine = true, modifier = Modifier.weight(1f))
@@ -506,14 +615,13 @@ private fun CreateMatchDialog(
             Button(
                 enabled = canSave,
                 onClick = {
-                    val hrs = (hoursAhead.toLongOrNull() ?: 4L).coerceAtLeast(1L)
                     onSave(
                         MatchEntity(
                             id = "m_${UUID.randomUUID().toString().take(8)}",
                             league = league.trim().ifEmpty { "Club League" },
                             homeTeam = homeTeam.trim(),
                             awayTeam = awayTeam.trim(),
-                            kickoffAt = nowMs + hrs * 60L * 60L * 1000L,
+                            kickoffAt = kickoffAtMs,
                             status = "scheduled",
                             bodyLine = bodyLine.toDoubleOrNull() ?: 0.0,
                             mmOddsLabel = mmLabel.trim(),

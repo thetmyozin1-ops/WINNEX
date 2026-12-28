@@ -26,6 +26,9 @@ interface WinnexDao {
     @Query("SELECT COUNT(*) FROM app_users")
     suspend fun getUserCount(): Int
 
+    @Query("SELECT COUNT(*) FROM app_users")
+    fun observeUserCount(): Flow<Int>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertUser(user: UserEntity)
 
@@ -62,6 +65,12 @@ interface WinnexDao {
 
     @Update
     suspend fun updateMatches(matches: List<MatchEntity>)
+
+    @Query("DELETE FROM matches WHERE id = :matchId")
+    suspend fun deleteMatchById(matchId: String)
+
+    @Query("SELECT COUNT(*) FROM bet_legs WHERE match_id = :matchId")
+    suspend fun getLegCountForMatch(matchId: String): Int
 
     // Slips & Legs
     @Transaction

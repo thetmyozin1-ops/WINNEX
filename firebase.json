@@ -1,0 +1,11 @@
+{
+  "firestore": {
+    "database": "ai-studio-android-winnex-887e5561-e7ce-4e76-8c0b-434bc3c61ed0",
+    "rules": "firestore.rules"
+  },
+  "emulators": {
+    "firestore": {
+      "port": 8085
+    }
+  }
+}

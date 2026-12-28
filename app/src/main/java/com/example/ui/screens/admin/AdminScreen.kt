@@ -32,11 +32,11 @@ fun AdminScreen(
     slips: List<SlipWithLegs>,
     auditLogs: List<AdminAuditLogEntity>,
     nowMs: Long,
-    onCreateUser: (username: String, password: String, role: String, initialPoints: Long) -> Unit,
-    onResetPassword: (userId: String, newPassword: String) -> Unit,
     onToggleUserActive: (userId: String) -> Unit,
+    onSetUserRole: (userId: String, newRole: String) -> Unit,
     onAdjustPoints: (userId: String, delta: Long, entryType: String, note: String) -> Unit,
     onCreateMatch: (MatchEntity) -> Unit,
+    onDeleteMatch: (matchId: String) -> Unit,
     onUpdateOdds: (
         matchId: String,
         bodyLine: Double,
@@ -115,6 +115,7 @@ fun AdminScreen(
                 matches = matches,
                 nowMs = nowMs,
                 onCreateMatch = onCreateMatch,
+                onDeleteMatch = onDeleteMatch,
                 onUpdateOdds = onUpdateOdds,
                 onSettleMatch = onSettleMatch,
                 onResettleMatch = onResettleMatch,
@@ -123,9 +124,8 @@ fun AdminScreen(
             else -> AdminUsersTab(
                 adminId = adminId,
                 users = users,
-                onCreateUser = onCreateUser,
-                onResetPassword = onResetPassword,
                 onToggleUserActive = onToggleUserActive,
+                onSetUserRole = onSetUserRole,
                 onAdjustPoints = onAdjustPoints,
             )
         }

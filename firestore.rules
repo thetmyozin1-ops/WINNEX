@@ -1,0 +1,320 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // --- Core Identity & Authorization Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email == 'thetmyozin1@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isBootstrappedAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function hasValidServerTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalInt(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is int && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    // --- Domain Schema Validators ---
+    function isValidAdminRecord(data) {
+      return data.keys().hasOnly(['email', 'grantedBy', 'createdAt']) &&
+        data.keys().hasAll(['email', 'grantedBy', 'createdAt']) &&
+        isNonEmptyString(data.email, 160) &&
+        isNonEmptyString(data.grantedBy, 128) &&
+        hasValidServerTimestamp(data.createdAt);
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasOnly([
+          'displayName', 'email', 'role', 'pointBalance', 'active',
+          'lastSlipId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasAll([
+          'displayName', 'email', 'role', 'pointBalance', 'active',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isNonEmptyString(data.displayName, 80) &&
+        isNonEmptyString(data.email, 160) &&
+        (data.role == 'player' || data.role == 'admin') &&
+        data.pointBalance is int && data.pointBalance >= 0 && data.pointBalance <= 1000000000 &&
+        data.active is bool &&
+        isOptionalString(data, 'lastSlipId', 120) &&
+        hasValidServerTimestamp(data.createdAt) &&
+        hasValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidMatch(data) {
+      return data.keys().hasOnly([
+          'league', 'homeTeam', 'awayTeam', 'kickoffAt', 'status',
+          'homeScore', 'awayScore', 'settlementVersion',
+          'bodyLine', 'mmOddsLabel', 'ouLine',
+          'overOdds', 'underOdds', 'homeOdds', 'awayOdds',
+          'baseMaxCap', 'homeExposure', 'awayExposure', 'overExposure', 'underExposure',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasAll([
+          'league', 'homeTeam', 'awayTeam', 'kickoffAt', 'status', 'settlementVersion',
+          'bodyLine', 'mmOddsLabel', 'ouLine',
+          'overOdds', 'underOdds', 'homeOdds', 'awayOdds',
+          'baseMaxCap', 'homeExposure', 'awayExposure', 'overExposure', 'underExposure',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isNonEmptyString(data.league, 80) &&
+        isNonEmptyString(data.homeTeam, 80) &&
+        isNonEmptyString(data.awayTeam, 80) &&
+        data.kickoffAt is int && data.kickoffAt > 0 &&
+        data.status in ['scheduled', 'live', 'finished', 'void'] &&
+        isOptionalInt(data, 'homeScore', 0, 99) &&
+        isOptionalInt(data, 'awayScore', 0, 99) &&
+        data.settlementVersion is int && data.settlementVersion >= 0 && data.settlementVersion <= 1000 &&
+        data.bodyLine is number && data.bodyLine >= -10 && data.bodyLine <= 10 &&
+        isNonEmptyString(data.mmOddsLabel, 20) &&
+        data.ouLine is number && data.ouLine >= 0 && data.ouLine <= 20 &&
+        data.overOdds is number && data.overOdds > 1.0 && data.overOdds <= 100.0 &&
+        data.underOdds is number && data.underOdds > 1.0 && data.underOdds <= 100.0 &&
+        data.homeOdds is number && data.homeOdds > 1.0 && data.homeOdds <= 100.0 &&
+        data.awayOdds is number && data.awayOdds > 1.0 && data.awayOdds <= 100.0 &&
+        data.baseMaxCap is int && data.baseMaxCap >= 100 && data.baseMaxCap <= 100000000 &&
+        data.homeExposure is int && data.homeExposure >= 0 &&
+        data.awayExposure is int && data.awayExposure >= 0 &&
+        data.overExposure is int && data.overExposure >= 0 &&
+        data.underExposure is int && data.underExposure >= 0 &&
+        hasValidServerTimestamp(data.createdAt) &&
+        hasValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidSlip(data) {
+      return data.keys().hasOnly([
+          'userId', 'userDisplayName', 'betType', 'stakePoints', 'lockedMultiplier',
+          'maxPayoutCap', 'potentialPayout', 'actualPayout', 'status',
+          'idempotencyKey', 'matchIds', 'legs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasAll([
+          'userId', 'userDisplayName', 'betType', 'stakePoints', 'lockedMultiplier',
+          'maxPayoutCap', 'potentialPayout', 'actualPayout', 'status',
+          'idempotencyKey', 'matchIds', 'legs', 'createdAt', 'updatedAt'
+        ]) &&
+        isNonEmptyString(data.userId, 128) &&
+        isNonEmptyString(data.userDisplayName, 80) &&
+        data.betType in ['body', 'ou', 'mix'] &&
+        data.stakePoints is int && data.stakePoints > 0 && data.stakePoints <= 100000000 &&
+        data.lockedMultiplier is number && data.lockedMultiplier > 0 && data.lockedMultiplier <= 100000 &&
+        data.maxPayoutCap is int && data.maxPayoutCap > 0 && data.maxPayoutCap <= 100000000 &&
+        data.potentialPayout is int && data.potentialPayout >= 0 && data.potentialPayout <= data.maxPayoutCap &&
+        data.actualPayout is int && data.actualPayout >= 0 && data.actualPayout <= data.maxPayoutCap &&
+        data.status in ['pending', 'won', 'half_won', 'lost', 'half_lost', 'refund', 'void', 'flagged'] &&
+        isNonEmptyString(data.idempotencyKey, 160) &&
+        data.matchIds is list && data.matchIds.size() >= 1 && data.matchIds.size() <= 10 &&
+        data.legs is list && data.legs.size() >= 1 && data.legs.size() <= 10 &&
+        data.matchIds.size() == data.legs.size() &&
+        hasValidServerTimestamp(data.createdAt) &&
+        hasValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidLedgerEntry(data) {
+      return data.keys().hasOnly([
+          'userId', 'entryType', 'deltaPoints', 'refId', 'note', 'idempotencyKey', 'createdAt'
+        ]) &&
+        data.keys().hasAll([
+          'userId', 'entryType', 'deltaPoints', 'idempotencyKey', 'createdAt'
+        ]) &&
+        isNonEmptyString(data.userId, 128) &&
+        data.entryType in ['admin_grant', 'admin_deduct', 'pick_entry', 'pick_return', 'refund', 'adjustment'] &&
+        data.deltaPoints is int && data.deltaPoints != 0 &&
+        data.deltaPoints >= -100000000 && data.deltaPoints <= 100000000 &&
+        isOptionalString(data, 'refId', 160) &&
+        isOptionalString(data, 'note', 240) &&
+        isNonEmptyString(data.idempotencyKey, 160) &&
+        hasValidServerTimestamp(data.createdAt);
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasOnly([
+          'adminUserId', 'action', 'targetId', 'idempotencyKey', 'payload', 'createdAt'
+        ]) &&
+        data.keys().hasAll(['adminUserId', 'action', 'payload', 'createdAt']) &&
+        isNonEmptyString(data.adminUserId, 128) &&
+        isNonEmptyString(data.action, 80) &&
+        isOptionalString(data, 'targetId', 160) &&
+        isOptionalString(data, 'idempotencyKey', 160) &&
+        data.payload is string && data.payload.size() <= 4000 &&
+        hasValidServerTimestamp(data.createdAt);
+    }
+
+    // --- Helper: Player atomic slip deduction check ---
+    function isValidPlayerSlipBalanceDeduction(userId) {
+      let hasSlip = 'lastSlipId' in incoming();
+      let slipId = hasSlip ? incoming().lastSlipId : '';
+      let newSlipPath = /databases/$(database)/documents/slips/$(slipId);
+      return isOwner(userId) &&
+        hasSlip &&
+        existing().active == true &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['pointBalance', 'lastSlipId', 'updatedAt']) &&
+        isNonEmptyString(slipId, 120) &&
+        !exists(newSlipPath) &&
+        existsAfter(newSlipPath) &&
+        getAfter(newSlipPath).data.userId == request.auth.uid &&
+        getAfter(newSlipPath).data.status == 'pending' &&
+        getAfter(newSlipPath).data.stakePoints is int &&
+        getAfter(newSlipPath).data.stakePoints > 0 &&
+        incoming().pointBalance == existing().pointBalance - getAfter(newSlipPath).data.stakePoints;
+    }
+
+    function isValidPlayerExposureUpdate() {
+      let userAfterPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      let userAfter = getAfter(userAfterPath).data;
+      let hasSlip = 'lastSlipId' in userAfter;
+      let newSlipId = hasSlip ? userAfter.lastSlipId : '';
+      let newSlipPath = /databases/$(database)/documents/slips/$(newSlipId);
+      let homeDelta = incoming().homeExposure - existing().homeExposure;
+      let awayDelta = incoming().awayExposure - existing().awayExposure;
+      let overDelta = incoming().overExposure - existing().overExposure;
+      let underDelta = incoming().underExposure - existing().underExposure;
+      return isSignedIn() &&
+        hasSlip &&
+        existing().status == 'scheduled' &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'homeExposure', 'awayExposure', 'overExposure', 'underExposure', 'updatedAt'
+        ]) &&
+        homeDelta >= 0 && homeDelta <= existing().baseMaxCap &&
+        awayDelta >= 0 && awayDelta <= existing().baseMaxCap &&
+        overDelta >= 0 && overDelta <= existing().baseMaxCap &&
+        underDelta >= 0 && underDelta <= existing().baseMaxCap &&
+        (homeDelta + awayDelta + overDelta + underDelta) > 0 &&
+        isNonEmptyString(newSlipId, 120) &&
+        !exists(newSlipPath) &&
+        existsAfter(newSlipPath) &&
+        getAfter(newSlipPath).data.userId == request.auth.uid;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Admin Registry
+    match /admins/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidAdminRecord(incoming());
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // 2. Member Profiles & Virtual Points
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidUser(incoming()) && (
+        (isAdmin()) ||
+        (isOwner(userId) &&
+          incoming().active == true &&
+          incoming().pointBalance == 0 &&
+          !('lastSlipId' in incoming()) &&
+          (incoming().role == 'player' || (incoming().role == 'admin' && isBootstrappedAdmin())))
+      );
+      allow update: if isValidUser(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().email == existing().email && (
+          isAdmin() ||
+          (isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])) ||
+          isValidPlayerSlipBalanceDeduction(userId)
+        );
+      allow delete: if false;
+    }
+
+    // 3. Shared Matches & Odds
+    match /matches/{matchId} {
+      allow get, list: if isSignedIn();
+      allow create: if isAdmin() && isValidMatch(incoming());
+      allow update: if isValidMatch(incoming()) &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          isValidPlayerExposureUpdate()
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 4. Prediction Slips (embedded legs for atomic settlement)
+    match /slips/{slipId} {
+      allow get, list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() &&
+        isValidSlip(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().actualPayout == 0 &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastSlipId == slipId &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.pointBalance ==
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.pointBalance - incoming().stakePoints;
+      allow update: if isAdmin() &&
+        isValidSlip(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().userId == existing().userId &&
+        incoming().stakePoints == existing().stakePoints;
+      allow delete: if false;
+    }
+
+    // 5. Append-Only Point Ledger
+    match /ledger/{entryId} {
+      allow get, list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidLedgerEntry(incoming()) && (
+        isAdmin() ||
+        (isSignedIn() &&
+          incoming().userId == request.auth.uid &&
+          incoming().entryType == 'pick_entry' &&
+          incoming().deltaPoints < 0 &&
+          ('refId' in incoming()) &&
+          incoming().refId == getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastSlipId &&
+          -incoming().deltaPoints == getAfter(/databases/$(database)/documents/slips/$(incoming().refId)).data.stakePoints)
+      );
+      allow update, delete: if false;
+    }
+
+    // 6. Immutable Admin Audit Logs
+    match /auditLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidAuditLog(incoming()) &&
+        incoming().adminUserId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

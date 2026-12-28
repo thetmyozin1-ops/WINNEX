@@ -17,32 +17,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AdminPanelSettings
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -52,15 +39,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
-import com.example.data.SeedData
 import com.example.data.WinnexThemeMode
 import com.example.ui.components.ThemeSwitcherButton
 import com.example.ui.components.WinnexWordmark
@@ -72,14 +55,10 @@ fun LoginScreen(
     isLoading: Boolean,
     errorMessage: String?,
     onSelectTheme: (WinnexThemeMode) -> Unit,
-    onLogin: (username: String, password: String) -> Unit,
+    onGoogleSignInClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tokens = WinnexThemeTokens.colors
-    var username by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var passwordVisible by rememberSaveable { mutableStateOf(false) }
-
     val heroPreview = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_stadium_pitch)
     } else {
@@ -147,13 +126,13 @@ fun LoginScreen(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Shield,
+                                imageVector = Icons.Rounded.CloudDone,
                                 contentDescription = null,
                                 tint = tokens.oddsHighlight,
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
-                                text = "CLOSED-LOOP",
+                                text = "CLOUD SYNC",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
@@ -186,7 +165,7 @@ fun LoginScreen(
                 }
             }
 
-            // Login Card
+            // Google Sign-In Card
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -201,12 +180,12 @@ fun LoginScreen(
                     tonalElevation = 2.dp,
                 ) {
                     Column(
-                        modifier = Modifier.padding(20.dp),
+                        modifier = Modifier.padding(22.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = "Member Sign In",
+                                text = stringResource(R.string.login_title),
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
@@ -217,60 +196,32 @@ fun LoginScreen(
                             )
                         }
 
-                        OutlinedTextField(
-                            value = username,
-                            onValueChange = { username = it },
-                            label = { Text(stringResource(R.string.login_username_label)) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Person, contentDescription = null)
-                            },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = tokens.oddsHighlight,
-                                focusedLabelColor = tokens.oddsHighlight,
-                                cursorColor = tokens.oddsHighlight,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("username_input"),
-                        )
-
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it },
-                            label = { Text(stringResource(R.string.login_password_label)) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Lock, contentDescription = null)
-                            },
-                            trailingIcon = {
-                                IconButton(
-                                    onClick = { passwordVisible = !passwordVisible },
-                                    modifier = Modifier.testTag("toggle_password_visibility"),
-                                ) {
-                                    Icon(
-                                        imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                        contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                                    )
-                                }
-                            },
-                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(
-                                onDone = {
-                                    if (!isLoading) onLogin(username, password)
-                                },
-                            ),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = tokens.oddsHighlight,
-                                focusedLabelColor = tokens.oddsHighlight,
-                                cursorColor = tokens.oddsHighlight,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("password_input"),
-                        )
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = tokens.infoContainer,
+                            border = BorderStroke(1.dp, tokens.info.copy(alpha = 0.25f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Shield,
+                                    contentDescription = null,
+                                    tint = tokens.info,
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .size(18.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.google_signin_info_note),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
 
                         if (!errorMessage.isNullOrBlank()) {
                             Surface(
@@ -288,7 +239,7 @@ fun LoginScreen(
                         }
 
                         Button(
-                            onClick = { onLogin(username, password) },
+                            onClick = onGoogleSignInClick,
                             enabled = !isLoading,
                             shape = MaterialTheme.shapes.medium,
                             colors = ButtonDefaults.buttonColors(
@@ -297,8 +248,8 @@ fun LoginScreen(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("login_button"),
+                                .height(52.dp)
+                                .testTag("google_sign_in_button"),
                         ) {
                             if (isLoading) {
                                 CircularProgressIndicator(
@@ -307,73 +258,20 @@ fun LoginScreen(
                                     modifier = Modifier.size(20.dp),
                                 )
                             } else {
-                                Text(
-                                    text = stringResource(R.string.login_submit),
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "PROTOTYPE QUICK FILL",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.align(Alignment.CenterHorizontally),
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    username = SeedData.DEMO_PLAYER_USERNAME
-                                    password = SeedData.DEMO_PLAYER_PASS
-                                },
-                                border = BorderStroke(1.dp, tokens.cardBorder),
-                                shape = MaterialTheme.shapes.medium,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("demo_player_quick_fill"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Person,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.size(6.dp))
-                                Text(
-                                    text = stringResource(R.string.login_demo_player),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                )
-                            }
-
-                            OutlinedButton(
-                                onClick = {
-                                    username = SeedData.DEMO_ADMIN_USERNAME
-                                    password = SeedData.DEMO_ADMIN_PASS
-                                },
-                                border = BorderStroke(1.dp, tokens.cardBorder),
-                                shape = MaterialTheme.shapes.medium,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("demo_admin_quick_fill"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AdminPanelSettings,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.size(6.dp))
-                                Text(
-                                    text = stringResource(R.string.login_demo_admin),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AccountCircle,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.google_signin_button),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    )
+                                }
                             }
                         }
                     }

@@ -14,10 +14,8 @@ import com.example.data.WinnexDatabase
 import com.example.data.WinnexRepository
 import com.example.data.WinnexThemeMode
 import java.util.UUID
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,13 +43,13 @@ class WinnexViewModel(application: Application) : AndroidViewModel(application) 
     private val repository = WinnexRepository(db)
     private val prefs = PreferencesManager(application)
 
-    // Kick off Room database seeding eagerly on IO so cold start renders Login immediately
-    private val seedJob: Deferred<Unit> = viewModelScope.async(Dispatchers.IO) {
-        repository.ensureInitialized()
-    }
-
     private val _isReady = MutableStateFlow(false)
     val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
+
+    val needsOwnerSetup: StateFlow<Boolean> = repository.userCountFlow
+        .map { it == 0 }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     private val _isAuthLoading = MutableStateFlow(false)
     val isAuthLoading: StateFlow<Boolean> = _isAuthLoading.asStateFlow()
@@ -133,7 +131,6 @@ class WinnexViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             prefs.sessionInfo.collect { session ->
                 if (session.userId != null && !session.isExpired()) {
-                    seedJob.await()
                     val user = repository.getUserById(session.userId)
                     if (user != null && user.isActive) {
                         _activeUserId.value = user.id
@@ -158,12 +155,33 @@ class WinnexViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setupOwnerAdmin(username: String, password: String, confirmPassword: String) {
+        if (_isAuthLoading.value) return
+        if (password != confirmPassword) {
+            _authError.value = "Passwords do not match."
+            return
+        }
+        viewModelScope.launch {
+            _isAuthLoading.value = true
+            _authError.value = null
+            val result = repository.bootstrapOwnerAdmin(username, password)
+            _isAuthLoading.value = false
+            if (result.success && result.data != null) {
+                _activeUserId.value = result.data.id
+                _slipSelections.value = emptyMap()
+                launch(Dispatchers.IO) { prefs.saveSession(result.data.id) }
+                emitToast(result.message)
+            } else {
+                _authError.value = result.message
+            }
+        }
+    }
+
     fun login(username: String, password: String) {
         if (_isAuthLoading.value) return
         viewModelScope.launch {
             _isAuthLoading.value = true
             _authError.value = null
-            seedJob.await()
             val result = repository.authenticate(username, password)
             _isAuthLoading.value = false
             if (result.success && result.data != null) {
@@ -174,6 +192,28 @@ class WinnexViewModel(application: Application) : AndroidViewModel(application) 
             } else {
                 _authError.value = result.message
             }
+        }
+    }
+
+    fun clearAuthError() {
+        _authError.value = null
+    }
+
+    fun changeOwnPassword(
+        currentPassword: String,
+        newPassword: String,
+        confirmPassword: String,
+        onSuccess: () -> Unit,
+    ) {
+        val user = currentUser.value ?: return
+        if (newPassword != confirmPassword) {
+            emitToast("New passwords do not match.", isError = true)
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.changeOwnPassword(user.id, currentPassword, newPassword)
+            emitToast(res.message, isError = !res.success)
+            if (res.success) onSuccess()
         }
     }
 
@@ -309,6 +349,14 @@ class WinnexViewModel(application: Application) : AndroidViewModel(application) 
         val admin = currentUser.value ?: return
         viewModelScope.launch {
             val res = repository.createMatch(admin.id, match)
+            emitToast(res.message, isError = !res.success)
+        }
+    }
+
+    fun deleteMatch(matchId: String) {
+        val admin = currentUser.value ?: return
+        viewModelScope.launch {
+            val res = repository.deleteMatchIfNoSlips(admin.id, matchId)
             emitToast(res.message, isError = !res.success)
         }
     }

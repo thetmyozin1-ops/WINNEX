@@ -26,12 +26,106 @@ class WinnexRepository(
     val allLedger: Flow<List<PointLedgerEntity>> = dao.observeAllLedger()
     val auditLogs: Flow<List<AdminAuditLogEntity>> = dao.observeAuditLogs()
 
+    val userCountFlow: Flow<Int> = dao.observeUserCount()
+
     fun observeUser(userId: String): Flow<UserEntity?> = dao.observeUserById(userId)
     fun observeSlipsForUser(userId: String): Flow<List<SlipWithLegs>> = dao.observeSlipsForUser(userId)
     fun observeLedgerForUser(userId: String): Flow<List<PointLedgerEntity>> = dao.observeLedgerForUser(userId)
 
-    suspend fun ensureInitialized() {
-        SeedData.ensureSeeded(db, clockMs())
+    suspend fun hasAnyUsers(): Boolean = withContext(Dispatchers.IO) {
+        dao.getUserCount() > 0
+    }
+
+    suspend fun bootstrapOwnerAdmin(
+        username: String,
+        password: String,
+    ): AtomicResult<UserEntity> = withContext(Dispatchers.IO) {
+        val cleanUser = username.trim().lowercase()
+        if (cleanUser.length < 3) {
+            return@withContext AtomicResult(false, message = "Username must be at least 3 characters.")
+        }
+        if (!cleanUser.matches(Regex("^[a-z0-9._-]+$"))) {
+            return@withContext AtomicResult(false, message = "Username may only contain letters, numbers, dot, dash, or underscore.")
+        }
+        if (password.length < 6) {
+            return@withContext AtomicResult(false, message = "Password must be at least 6 characters.")
+        }
+
+        val passwordHash = withContext(Dispatchers.Default) { PasswordHasher.hash(password) }
+        val now = clockMs()
+        db.withTransaction {
+            if (dao.getUserCount() > 0) {
+                return@withTransaction AtomicResult(false, message = "Owner account is already configured. Please sign in.")
+            }
+            val ownerId = "owner_${UUID.randomUUID().toString().take(10)}"
+            val owner = UserEntity(
+                id = ownerId,
+                username = cleanUser,
+                passwordHash = passwordHash,
+                role = "admin",
+                pointBalance = 0L,
+                isActive = true,
+                createdAt = now,
+            )
+            dao.insertUser(owner)
+            dao.insertAuditLog(
+                AdminAuditLogEntity(
+                    id = "aud_${UUID.randomUUID().toString().take(12)}",
+                    adminUserId = ownerId,
+                    action = "OWNER_SETUP",
+                    targetId = ownerId,
+                    payload = """{"username":"$cleanUser"}""",
+                    createdAt = now,
+                ),
+            )
+            AtomicResult(true, data = owner, message = "Owner admin account created for $cleanUser.")
+        }
+    }
+
+    suspend fun changeOwnPassword(
+        userId: String,
+        currentPassword: String,
+        newPassword: String,
+    ): AtomicResult<Unit> = withContext(Dispatchers.IO) {
+        if (currentPassword.isEmpty()) {
+            return@withContext AtomicResult(false, message = "Enter your current password.")
+        }
+        if (newPassword.length < 6) {
+            return@withContext AtomicResult(false, message = "New password must be at least 6 characters.")
+        }
+        if (newPassword == currentPassword) {
+            return@withContext AtomicResult(false, message = "New password must be different from your current password.")
+        }
+
+        val user = dao.getUserById(userId)
+            ?: return@withContext AtomicResult(false, message = "Account not found.")
+        val currentMatches = withContext(Dispatchers.Default) {
+            PasswordHasher.verify(currentPassword, user.passwordHash)
+        }
+        if (!currentMatches) {
+            return@withContext AtomicResult(false, message = "Current password is incorrect.")
+        }
+
+        val newHash = withContext(Dispatchers.Default) { PasswordHasher.hash(newPassword) }
+        val now = clockMs()
+        db.withTransaction {
+            val latest = dao.getUserById(userId)
+                ?: return@withTransaction AtomicResult(false, message = "Account not found.")
+            dao.updateUser(latest.copy(passwordHash = newHash))
+            if (latest.role == "admin") {
+                dao.insertAuditLog(
+                    AdminAuditLogEntity(
+                        id = "aud_${UUID.randomUUID().toString().take(12)}",
+                        adminUserId = latest.id,
+                        action = "SELF_PASSWORD_CHANGE",
+                        targetId = latest.id,
+                        payload = """{"username":"${latest.username}"}""",
+                        createdAt = now,
+                    ),
+                )
+            }
+            AtomicResult(true, data = Unit, message = "Password updated successfully.")
+        }
     }
 
     suspend fun authenticate(username: String, password: String): AtomicResult<UserEntity> =
@@ -448,6 +542,39 @@ class WinnexRepository(
                 ),
             )
             AtomicResult(true, data = match, message = "Fixture ${match.homeTeam} vs ${match.awayTeam} published.")
+        }
+    }
+
+    suspend fun deleteMatchIfNoSlips(
+        adminId: String,
+        matchId: String,
+    ): AtomicResult<Unit> = withContext(Dispatchers.IO) {
+        val now = clockMs()
+        db.withTransaction {
+            val match = dao.getMatchById(matchId)
+                ?: return@withTransaction AtomicResult(false, message = "Match not found.")
+            if (match.status != "scheduled") {
+                return@withTransaction AtomicResult(false, message = "Only scheduled matches can be deleted. Use Re-settle or Void instead.")
+            }
+            val legCount = dao.getLegCountForMatch(matchId)
+            if (legCount > 0) {
+                return@withTransaction AtomicResult(
+                    false,
+                    message = "Cannot delete: $legCount pick slip leg(s) are already locked on this match. Use Void to refund safely.",
+                )
+            }
+            dao.deleteMatchById(matchId)
+            dao.insertAuditLog(
+                AdminAuditLogEntity(
+                    id = "aud_${UUID.randomUUID().toString().take(12)}",
+                    adminUserId = adminId,
+                    action = "DELETE_MATCH",
+                    targetId = matchId,
+                    payload = """{"fixture":"${match.homeTeam} vs ${match.awayTeam}"}""",
+                    createdAt = now,
+                ),
+            )
+            AtomicResult(true, data = Unit, message = "Deleted fixture ${match.homeTeam} vs ${match.awayTeam}.")
         }
     }
 

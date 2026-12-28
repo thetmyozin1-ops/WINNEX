@@ -174,7 +174,7 @@ fun VirtualPointsInfoSheet(
                     RuleItem(
                         icon = Icons.Rounded.Info,
                         tint = tokens.oddsHighlight,
-                        text = "Need a seasonal virtual point refill? Share your username (${user.username}) with your club administrator directly.",
+                        text = "Your balance and slips sync automatically across all phones with your Google account. Ask the club admin to grant seasonal virtual points.",
                     )
                 }
             }

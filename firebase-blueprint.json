@@ -1,0 +1,138 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Registry document granting administrator privileges to a Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Verified Google email address of the admin." },
+        "grantedBy": { "type": "string", "description": "UID of the admin who granted access." },
+        "createdAt": { "type": "timestamp", "description": "Server timestamp when admin access was granted." }
+      },
+      "required": ["email", "grantedBy", "createdAt"]
+    },
+    "CloudUser": {
+      "title": "CloudUser",
+      "description": "Member profile with virtual prediction point balance and role.",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string", "description": "Member display name from Google profile or edited by user." },
+        "email": { "type": "string", "description": "Google account email address." },
+        "role": { "type": "string", "enum": ["player", "admin"], "description": "Access role." },
+        "pointBalance": { "type": "integer", "description": "Non-negative virtual prediction points balance." },
+        "active": { "type": "boolean", "description": "Whether member can place new prediction slips." },
+        "lastSlipId": { "type": "string", "description": "ID of most recent slip atomically created in the same transaction." },
+        "createdAt": { "type": "timestamp", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "timestamp", "description": "Server last update timestamp." }
+      },
+      "required": ["displayName", "email", "role", "pointBalance", "active", "createdAt", "updatedAt"]
+    },
+    "CloudMatch": {
+      "title": "CloudMatch",
+      "description": "Shared football fixture with Myanmar Body odds, Over/Under lines, and exposure counters.",
+      "type": "object",
+      "properties": {
+        "league": { "type": "string" },
+        "homeTeam": { "type": "string" },
+        "awayTeam": { "type": "string" },
+        "kickoffAt": { "type": "integer", "description": "Kickoff epoch time in milliseconds." },
+        "status": { "type": "string", "enum": ["scheduled", "live", "finished", "void"] },
+        "homeScore": { "type": "integer" },
+        "awayScore": { "type": "integer" },
+        "settlementVersion": { "type": "integer" },
+        "bodyLine": { "type": "number" },
+        "mmOddsLabel": { "type": "string" },
+        "ouLine": { "type": "number" },
+        "overOdds": { "type": "number" },
+        "underOdds": { "type": "number" },
+        "homeOdds": { "type": "number" },
+        "awayOdds": { "type": "number" },
+        "baseMaxCap": { "type": "integer" },
+        "homeExposure": { "type": "integer" },
+        "awayExposure": { "type": "integer" },
+        "overExposure": { "type": "integer" },
+        "underExposure": { "type": "integer" },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": [
+        "league", "homeTeam", "awayTeam", "kickoffAt", "status", "settlementVersion",
+        "bodyLine", "mmOddsLabel", "ouLine", "overOdds", "underOdds", "homeOdds", "awayOdds",
+        "baseMaxCap", "homeExposure", "awayExposure", "overExposure", "underExposure",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "CloudSlip": {
+      "title": "CloudSlip",
+      "description": "Prediction slip containing embedded legs for atomic settlement across devices.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userDisplayName": { "type": "string" },
+        "betType": { "type": "string", "enum": ["body", "ou", "mix"] },
+        "stakePoints": { "type": "integer" },
+        "lockedMultiplier": { "type": "number" },
+        "maxPayoutCap": { "type": "integer" },
+        "potentialPayout": { "type": "integer" },
+        "actualPayout": { "type": "integer" },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "won", "half_won", "lost", "half_lost", "refund", "void", "flagged"]
+        },
+        "idempotencyKey": { "type": "string" },
+        "matchIds": { "type": "array", "items": { "type": "string" } },
+        "legs": { "type": "array", "items": { "type": "object" } },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": [
+        "userId", "userDisplayName", "betType", "stakePoints", "lockedMultiplier",
+        "maxPayoutCap", "potentialPayout", "actualPayout", "status", "idempotencyKey",
+        "matchIds", "legs", "createdAt", "updatedAt"
+      ]
+    },
+    "CloudLedgerEntry": {
+      "title": "CloudLedgerEntry",
+      "description": "Append-only virtual point ledger entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "entryType": {
+          "type": "string",
+          "enum": ["admin_grant", "admin_deduct", "pick_entry", "pick_return", "refund", "adjustment"]
+        },
+        "deltaPoints": { "type": "integer" },
+        "refId": { "type": "string" },
+        "note": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "createdAt": { "type": "timestamp" }
+      },
+      "required": ["userId", "entryType", "deltaPoints", "idempotencyKey", "createdAt"]
+    },
+    "CloudAuditLog": {
+      "title": "CloudAuditLog",
+      "description": "Immutable admin action audit record.",
+      "type": "object",
+      "properties": {
+        "adminUserId": { "type": "string" },
+        "action": { "type": "string" },
+        "targetId": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "payload": { "type": "string" },
+        "createdAt": { "type": "timestamp" }
+      },
+      "required": ["adminUserId", "action", "payload", "createdAt"]
+    }
+  },
+  "auth": {
+    "providers": ["google.com"]
+  },
+  "firestore": {
+    "/admins/{uid}": { "schema": { "$ref": "#/entities/AdminRecord" }, "description": "Admin role grants." },
+    "/users/{userId}": { "schema": { "$ref": "#/entities/CloudUser" }, "description": "Member profiles and virtual points." },
+    "/matches/{matchId}": { "schema": { "$ref": "#/entities/CloudMatch" }, "description": "Shared fixtures and odds." },
+    "/slips/{slipId}": { "schema": { "$ref": "#/entities/CloudSlip" }, "description": "Submitted prediction slips with embedded legs." },
+    "/ledger/{entryId}": { "schema": { "$ref": "#/entities/CloudLedgerEntry" }, "description": "Append-only virtual point transactions." },
+    "/auditLogs/{logId}": { "schema": { "$ref": "#/entities/CloudAuditLog" }, "description": "Admin audit trail." }
+  }
+}

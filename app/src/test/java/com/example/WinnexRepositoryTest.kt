@@ -234,4 +234,64 @@ class WinnexRepositoryTest {
         migrated.close()
         context.deleteDatabase(dbName)
     }
+
+    @Test
+    fun `bootstrapOwnerAdmin creates owner once on empty db and blocks overwrite`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val emptyDb = Room.inMemoryDatabaseBuilder(context, WinnexDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val freshRepo = WinnexRepository(emptyDb, clockMs = { fixedNow })
+
+        assertFalse(freshRepo.hasAnyUsers())
+        val first = freshRepo.bootstrapOwnerAdmin("clubowner", "StrongPass99")
+        val second = freshRepo.bootstrapOwnerAdmin("attacker", "AnotherPass99")
+
+        assertTrue(first.success)
+        assertEquals("admin", first.data!!.role)
+        assertTrue(freshRepo.hasAnyUsers())
+        assertFalse(second.success)
+
+        emptyDb.close()
+    }
+
+    @Test
+    fun `changeOwnPassword verifies current password and updates hash`() = runTest {
+        val wrong = repo.changeOwnPassword("u_player", "wrongpass", "newpass123")
+        assertFalse(wrong.success)
+
+        val changed = repo.changeOwnPassword("u_player", "pass123", "newpass123")
+        assertTrue(changed.success)
+
+        assertFalse(repo.authenticate("tester", "pass123").success)
+        assertTrue(repo.authenticate("tester", "newpass123").success)
+    }
+
+    @Test
+    fun `deleteMatchIfNoSlips deletes empty match and blocks match with locked slip`() = runTest {
+        val emptyMatch = MatchEntity(
+            id = "m_empty",
+            league = "Premier League",
+            homeTeam = "Liverpool",
+            awayTeam = "Everton",
+            kickoffAt = fixedNow + 7_200_000L,
+            status = "scheduled",
+            createdAt = fixedNow,
+        )
+        repo.createMatch("u_admin", emptyMatch)
+        val deleted = repo.deleteMatchIfNoSlips("u_admin", "m_empty")
+        assertTrue(deleted.success)
+
+        val leg = PickSelectionInput(
+            matchId = "m_1",
+            matchLabel = "Arsenal vs Chelsea",
+            marketType = "body",
+            selection = "home",
+            lockedLine = -0.75,
+            lockedOdds = 1.90,
+        )
+        repo.placePickAtomic("u_player", "body", 500L, legs = listOf(leg), idempotencyKey = "lock-del-1")
+        val blocked = repo.deleteMatchIfNoSlips("u_admin", "m_1")
+        assertFalse(blocked.success)
+    }
 }
